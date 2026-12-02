@@ -42,9 +42,11 @@ USER root
 ARG TARGETARCH
 
 # Base packages: git/python from the distro, plus common CLI helpers.
+# supervisor runs on this distro python3 (not a dsh dependency) and supervises
+# the dsh web program as the container's PID 1 — see docker/supervisord.conf.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl xz-utils git \
-      python3 python3-pip python3-venv \
+      python3 python3-pip python3-venv supervisor \
       build-essential openssh-client ripgrep jq unzip \
     && rm -rf /var/lib/apt/lists/*
 
@@ -90,8 +92,11 @@ WORKDIR /app
 COPY --from=builder /app /app
 
 # Offline-first entrypoint: pre-creates the web profile (offline optional
-# bundles) and exec's the dsh web command. See scripts/entrypoint-web.sh.
+# bundles) and exec's supervisord, which supervises dsh web. See
+# scripts/entrypoint-web.sh and docker/supervisord.conf.
 COPY scripts/entrypoint-web.sh /usr/local/bin/dsh-entrypoint
+COPY docker/supervisord.conf /opt/dsh/supervisord.conf
+COPY docker/supervisord-client.conf /etc/supervisord.conf
 RUN chmod +x /usr/local/bin/dsh-entrypoint
 
 ENV DSH_ALLOW_ALL_INTERFACES=1 \
@@ -106,9 +111,20 @@ ENV DSH_ALLOW_ALL_INTERFACES=1 \
 # or to an empty value to trust only loopback and the derived container IPs.
 ENV DSH_TRUSTED_HOSTS=*
 
-# dsh's persistent state (profiles, sessions) lives here, owned by the app
-# user; numeric ids need no passwd entry at build time.
+# dsh's persistent state (profiles, sessions) and the supervisor's pid/socket
+# live here, owned by the app user; numeric ids need no passwd entry at build.
 RUN mkdir -p /dsh-home && chown 6001:6000 /dsh-home
+
+# Supervised commands. supervisord does not run a login shell, so the cd and
+# env each command needs are folded in here; the entrypoint sets the same
+# values at runtime (and appends one-shot argv), these defaults keep the
+# config valid when supervisord is invoked directly.
+ENV DSH_SUPERVISOR_DIR=/dsh-home/.dsh-supervisor \
+    DSH_SUPERVISOR_CONF=/opt/dsh/supervisord.conf \
+    DSH_SUPERVISOR_BIN=/usr/local/bin/supervisord \
+    DSH_WEB_COMMAND="cd /home/app && HOME=/home/app TSX_TSCONFIG_PATH=/app/tsconfig.json node --import /app/node_modules/tsx/dist/esm/index.mjs /app/apps/cli/src/bin.ts web --host 0.0.0.0 --port 8080 --no-open" \
+    DSH_ONESHOT_COMMAND=/bin/true \
+    DSH_ONESHOT_AUTOSTART=false
 
 USER 6001:6000
 
@@ -117,5 +133,6 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
   CMD node -e "fetch('http://localhost:8080/').catch(()=>process.exit(1))"
 
+# No CMD: supervisord is PID 1 and starts dsh web itself. Any args passed to
+# `docker run` are taken by the entrypoint as a one-shot dsh command.
 ENTRYPOINT ["/usr/local/bin/dsh-entrypoint"]
-CMD ["web", "--host", "0.0.0.0", "--port", "8080", "--no-open"]

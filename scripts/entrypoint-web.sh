@@ -1,9 +1,16 @@
 #!/bin/sh
 # Docker entrypoint for the dsh-on-debian image.
 #
-# dsh is the container's single service (web UI on 8080). This script
-# pre-creates the dsh web profile on first boot and exec's the dsh web
-# command so it becomes PID 1 and receives signals directly.
+# Process model (mirrors the wehermes image): supervisord is the container's
+# PID 1 and dsh web is a program it supervises (docker/supervisord.conf). It
+# pre-creates the dsh web profile on first boot, then exec's supervisord — so
+# SIGTERM/SIGINT reach supervisord, which forwards them to dsh and reaps it; a
+# crash of dsh web (non-planned exit) is restarted by supervisord instead of
+# leaving an empty shell.
+#
+#   docker run <image>            → supervised dsh web (the default CMD)
+#   docker run <image> <args...>  → one-shot: run dsh <args...> under supervisord,
+#                                   then exit when it finishes
 #
 # The image runs entirely as the deployment's app user, uid 6001 / gid 6000
 # (the Dockerfile's USER); nothing here needs elevation.
@@ -75,15 +82,62 @@ EOF
   echo "dsh-entrypoint: initialized ${PROFILE} profile (offline bundles: ${DSH_OFFLINE_BUNDLES:-install})"
 fi
 
-# ── run dsh ─────────────────────────────────────────────────────────────────
+# ── run under supervisord (PID 1) ───────────────────────────────────────────
 # dsh's default cwd is the app user's home so file tools, the shell, and any
 # language toolchain share one workspace; the tsx loader and CLI paths are
 # absolute because bare-specifier resolution would start from the new cwd
 # (/home/app has no node_modules), and the tsconfig pin keeps source-launch
 # module resolution tied to the repo root regardless of cwd.
-cd /home/app
-HOME=/home/app
-export HOME
-TSX_TSCONFIG_PATH=/app/tsconfig.json
-export TSX_TSCONFIG_PATH
-exec node --import /app/node_modules/tsx/dist/esm/index.mjs /app/apps/cli/src/bin.ts "$@"
+DSH_SUPERVISOR_DIR="${DSH_SUPERVISOR_DIR:-/dsh-home/.dsh-supervisor}"
+DSH_SUPERVISOR_CONF="${DSH_SUPERVISOR_CONF:-/opt/dsh/supervisord.conf}"
+DSH_SUPERVISOR_BIN="${DSH_SUPERVISOR_BIN:-/usr/local/bin/supervisord}"
+
+# The dsh launch command as supervisord will run it. `cd` and the exports are
+# folded into the command because supervisord does not run a login shell.
+_dsh_cmd='cd /home/app && HOME=/home/app TSX_TSCONFIG_PATH=/app/tsconfig.json node --import /app/node_modules/tsx/dist/esm/index.mjs /app/apps/cli/src/bin.ts'
+
+# supervisord eagerly expands every %(ENV_*)s even for an autostart=false
+# program, so both commands must be set on every boot.
+export DSH_SUPERVISOR_DIR DSH_SUPERVISOR_CONF DSH_SUPERVISOR_BIN
+export DSH_HOME
+if [ "$#" -gt 0 ]; then
+  # Explicit command: run it as a one-shot program; the container exits when
+  # it finishes. The exit code is supervisord's (always 0 on clean stop), not
+  # dsh's — the operator reads $DSH_SUPERVISOR_DIR/last_rc or the logs.
+  _oneshot=''
+  for _arg in "$@"; do
+    # POSIX single-quote escaping: supervisord splits command with shlex.
+    _oneshot="${_oneshot} '$(printf '%s' "$_arg" | sed "s/'/'\\\\''/g")'"
+  done
+  export DSH_WEB_COMMAND="${_dsh_cmd} web --host 0.0.0.0 --port 8080 --no-open"
+  export DSH_ONESHOT_COMMAND="${_dsh_cmd}${_oneshot}"
+  export DSH_ONESHOT_AUTOSTART=true
+  echo "dsh-entrypoint: running one-shot under supervisord: $*"
+else
+  export DSH_WEB_COMMAND="${_dsh_cmd} web --host 0.0.0.0 --port 8080 --no-open"
+  export DSH_ONESHOT_COMMAND="/bin/true"
+  export DSH_ONESHOT_AUTOSTART=false
+  echo "dsh-entrypoint: starting supervised dsh web"
+fi
+
+mkdir -p "${DSH_SUPERVISOR_DIR}"
+
+# A crash/kill leaves a stale AF_UNIX socket on the persistent volume; bind
+# would fail with EADDRINUSE and supervisord would exit, so the container
+# never starts. Remove it only when no live supervisord owns it.
+if [ -S "${DSH_SUPERVISOR_DIR}/supervisor.sock" ]; then
+  _sv_alive=''
+  if [ -f "${DSH_SUPERVISOR_DIR}/supervisord.pid" ]; then
+    _sv_pid="$(cat "${DSH_SUPERVISOR_DIR}/supervisord.pid" 2>/dev/null || true)"
+    if [ -n "${_sv_pid}" ] && kill -0 "${_sv_pid}" 2>/dev/null \
+        && tr '\0' ' ' < "/proc/${_sv_pid}/cmdline" 2>/dev/null | grep -q supervisord; then
+      _sv_alive=1
+    fi
+  fi
+  if [ -z "${_sv_alive}" ]; then
+    echo "dsh-entrypoint: removing stale supervisord socket: ${DSH_SUPERVISOR_DIR}/supervisor.sock"
+    rm -f "${DSH_SUPERVISOR_DIR}/supervisor.sock"
+  fi
+fi
+
+exec "${DSH_SUPERVISOR_BIN}" -c "${DSH_SUPERVISOR_CONF}"

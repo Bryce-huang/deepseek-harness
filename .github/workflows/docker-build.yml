@@ -116,6 +116,12 @@ jobs:
           # The container runs as the app user 6001:6000.
           [ "$(docker exec dsh-smoke id -u)" = 6001 ]
           [ "$(docker exec dsh-smoke id -g)" = 6000 ]
+          # Process model: supervisord is PID 1 and supervises dsh web, so the
+          # container survives a dsh crash and operatorctl can reach it.
+          docker exec dsh-smoke sh -c 'tr "\0" " " </proc/1/cmdline' | grep -q supervisord \
+            || { echo 'PID 1 is not supervisord'; exit 1; }
+          docker exec dsh-smoke supervisorctl status | grep -q 'dsh-web.*RUNNING' \
+            || { echo 'dsh-web is not RUNNING under supervisorctl'; exit 1; }
           echo 'sign-in flow OK'
 
       - name: Verify toolchain

@@ -68,17 +68,24 @@ jobs:
             -e DSH_WEB_PASSWORD=smoke-fixed-token \
             "${REGISTRY}/${IMAGE_NAME}:${{ needs.build-and-push.outputs.tag }}"
           for i in $(seq 1 60); do
+            # Wait for the application, not just the listener: the webserver
+            # answers 401 with the minimal API body before the browser plugins
+            # mount, so only the sign-in page proves the composition is up.
+            if curl -sf -H 'Accept: text/html' http://localhost:8080/ 2>/dev/null | grep -q 'id="token-form"'; then
+              code=ready
+              break
+            fi
             code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/ || true)
-            [ "$code" != "000" ] && break
             sleep 2
           done
-          echo "first response: $code"
-          if [ "$code" = "000" ]; then
-            # 服务 120s 内没起来：转储容器日志定位启动失败原因（entrypoint/pnpm/engines…）
-            echo '::group::dsh-smoke container logs (server never came up)'
+          echo "readiness: $code"
+          if [ "$code" != "ready" ]; then
+            # Always dump the container output on a failed start: the token
+            # plugin and Loader report their failures there.
+            echo '::group::dsh-smoke container logs (not ready within 120s)'
             docker logs dsh-smoke 2>&1 | tail -80 || true
             echo '::endgroup::'
-            echo '::error::dsh web did not start within 120s; see container logs above'
+            echo '::error::dsh web did not become ready within 120s (last status: '"$code"'); see container logs above'
             exit 1
           fi
 

@@ -37,15 +37,18 @@ PROFILE_DIR="${DSH_HOME}/profiles/${PROFILE}"
 mkdir -p "${PROFILE_DIR}"
 
 if [ ! -f "${PROFILE_DIR}/package.json" ]; then
-  # The optional bundles that declare dsh.bundle.patch: Agent Teams profile
-  # and Auto review. ptc-runtime-python is a runtime substitute for
-  # dsh-base's ptc-runtime row, not a bundle, so it is not listed; it ships
-  # in /app/node_modules for anyone switching the active PTC runtime.
+  # The optional bundle that declares dsh.bundle.patch: Auto review.
+  # (Upstream 0.2.3 retired the Agent Teams profile bundle — it is in
+  # RETIRED_BUNDLES in dsh-official-bundles, and app-boot prunes retired
+  # names from the manifest on load — so listing it here would only make
+  # the first boot rewrite the file.) ptc-runtime-python is a runtime
+  # substitute for dsh-base's ptc-runtime row, not a bundle, so it is not
+  # listed; it ships in /app/node_modules for anyone switching the active
+  # PTC runtime.
   if [ "${DSH_OFFLINE_BUNDLES:-install}" = "install" ]; then
     BUNDLES='[
       "@deepseek-ai/dsh-base",
       "@deepseek-ai/dsh-web-app",
-      "@deepseek-ai/dsh-experimental-agent-team-profile",
       "@deepseek-ai/dsh-experimental-auto-review"
     ]'
   else

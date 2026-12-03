@@ -52,7 +52,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       python3 python3-pip python3-venv supervisor \
       build-essential openssh-client ripgrep jq unzip zip \
       procps less vim nano tree file \
-      iproute2 iputils-ping dnsutils net-tools telnet \
+      iproute2 iputils-ping dnsutils net-tools telnet netcat-openbsd \
       lsof strace rsync bc gettext-base \
       htop tmux sqlite3 \
     && rm -rf /var/lib/apt/lists/*

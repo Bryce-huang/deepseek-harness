@@ -71,7 +71,11 @@ jobs:
             # Wait for the application, not just the listener: the webserver
             # answers 401 with the minimal API body before the browser plugins
             # mount, so only the sign-in page proves the composition is up.
-            if curl -sf -H 'Accept: text/html' http://localhost:8080/ 2>/dev/null | grep -q 'id="token-form"'; then
+            # No --fail: the sign-in page rides ON the 401 response (401
+            # status + HTML body for browsers), and -f discards that body, so
+            # the grep could never match a healthy server (verified
+            # 2026-12-03: -sf exits 1 with no output against a working page).
+            if curl -s -H 'Accept: text/html' http://localhost:8080/ 2>/dev/null | grep -q 'id="token-form"'; then
               code=ready
               break
             fi
@@ -83,7 +87,7 @@ jobs:
             # Always dump the container output on a failed start: the token
             # plugin and Loader report their failures there.
             echo '::group::dsh-smoke container logs (not ready within 120s)'
-            docker logs dsh-smoke 2>&1 | tail -120 || true
+            docker logs --timestamps dsh-smoke 2>&1 | tail -120 || true
             echo '::endgroup::'
             echo '::group::container diagnostics'
             docker exec dsh-smoke id || true
@@ -92,9 +96,12 @@ jobs:
             docker exec dsh-smoke cat /dsh-home/profiles/web/package.json || true
             docker exec dsh-smoke cat /dsh-home/profiles/web/pnpm-workspace.yaml || true
             docker exec dsh-smoke supervisorctl status || true
-            # What the composed tree actually contains, and why rows were skipped.
-            docker exec dsh-smoke sh -c 'cd /home/app && HOME=/home/app DSH_HOME=/dsh-home node --import /app/node_modules/tsx/dist/esm/index.mjs /app/apps/cli/src/bin.ts --profile web --dump-config' 2>&1 | head -80 || true
-            docker exec dsh-smoke sh -c 'cd /home/app && HOME=/home/app DSH_HOME=/dsh-home node --import /app/node_modules/tsx/dist/esm/index.mjs /app/apps/cli/src/bin.ts --profile web --dump-config' 2>&1 | grep -c "remote-connection" || true
+            # What the composed tree actually contains, and why rows were
+            # skipped. TSX_TSCONFIG_PATH is required: without it the cordis
+            # specifier resolves to a built artifact without the FiberState
+            # runtime export and the dump dies before printing the tree.
+            docker exec dsh-smoke sh -c 'cd /home/app && HOME=/home/app DSH_HOME=/dsh-home TSX_TSCONFIG_PATH=/app/tsconfig.json node --import /app/node_modules/tsx/dist/esm/index.mjs /app/apps/cli/src/bin.ts --profile web --dump-config' 2>&1 | head -80 || true
+            docker exec dsh-smoke sh -c 'cd /home/app && HOME=/home/app DSH_HOME=/dsh-home TSX_TSCONFIG_PATH=/app/tsconfig.json node --import /app/node_modules/tsx/dist/esm/index.mjs /app/apps/cli/src/bin.ts --profile web --dump-config' 2>&1 | grep -c "remote-connection" || true
             echo '::endgroup::'
             echo '::error::dsh web did not become ready within 120s (last status: '"$code"'); see container logs above'
             exit 1

@@ -90,7 +90,7 @@ fi
 # module resolution tied to the repo root regardless of cwd.
 DSH_SUPERVISOR_DIR="${DSH_SUPERVISOR_DIR:-/dsh-home/.dsh-supervisor}"
 DSH_SUPERVISOR_CONF="${DSH_SUPERVISOR_CONF:-/opt/dsh/supervisord.conf}"
-DSH_SUPERVISOR_BIN="${DSH_SUPERVISOR_BIN:-/usr/local/bin/supervisord}"
+DSH_SUPERVISOR_BIN="${DSH_SUPERVISOR_BIN:-/usr/bin/supervisord}"
 
 # supervisord executes `command` with execv after shlex splitting — no shell.
 # The launch therefore runs through /bin/sh -c; the path and arguments carry
@@ -124,6 +124,17 @@ else
 fi
 
 mkdir -p "${DSH_SUPERVISOR_DIR}"
+
+# Fail loud and immediately: a missing binary previously produced a silent
+# 120-second wait that looked like a slow start.
+if [ ! -x "${DSH_SUPERVISOR_BIN}" ]; then
+  echo "dsh-entrypoint: supervisord not found at ${DSH_SUPERVISOR_BIN}" >&2
+  exit 1
+fi
+if [ ! -r "${DSH_SUPERVISOR_CONF}" ]; then
+  echo "dsh-entrypoint: supervisord config not found at ${DSH_SUPERVISOR_CONF}" >&2
+  exit 1
+fi
 
 # A crash/kill leaves a stale AF_UNIX socket on the persistent volume; bind
 # would fail with EADDRINUSE and supervisord would exit, so the container

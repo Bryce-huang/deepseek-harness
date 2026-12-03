@@ -129,7 +129,7 @@ RUN mkdir -p /dsh-home && chown 6001:6000 /dsh-home
 # config valid when supervisord is invoked directly.
 ENV DSH_SUPERVISOR_DIR=/dsh-home/.dsh-supervisor \
     DSH_SUPERVISOR_CONF=/opt/dsh/supervisord.conf \
-    DSH_SUPERVISOR_BIN=/usr/local/bin/supervisord \
+    DSH_SUPERVISOR_BIN=/usr/bin/supervisord \
     DSH_WEB_COMMAND="/bin/sh -c \"cd /home/app && HOME=/home/app TSX_TSCONFIG_PATH=/app/tsconfig.json node --import /app/node_modules/tsx/dist/esm/index.mjs /app/apps/cli/src/bin.ts web --host 0.0.0.0 --port 8080 --no-open\"" \
     DSH_ONESHOT_COMMAND=/bin/true \
     DSH_ONESHOT_AUTOSTART=false

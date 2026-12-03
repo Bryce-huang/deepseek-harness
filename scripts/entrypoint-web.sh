@@ -71,12 +71,23 @@ EOF
   # pnpm-workspace.yaml is required for the profile's pnpm operations
   # (install, plugin add) to resolve packages through the workspace's
   # hoisted node_modules.
+  #
+  # Two container defaults:
+  #   trustLockfile — the image ships no pnpm-lock.yaml for this profile (its
+  #     dependencies start empty and plugins are added at runtime), so pnpm's
+  #     lockfile verification has nothing to trust. Trusting it keeps plugin
+  #     installs from stalling on a verification pass that cannot succeed.
+  #   storeDir — a store under $DSH_HOME, which is the writable persistent
+  #     volume; the default lands in the app user's home and is lost on every
+  #     container replacement, forcing a full re-download per boot.
   cat > "${PROFILE_DIR}/pnpm-workspace.yaml" <<EOF
 packages:
   - .
 
 nodeLinker: hoisted
 autoInstallPeers: false
+trustLockfile: true
+storeDir: ${DSH_HOME}/.pnpm-store
 EOF
 
   echo "dsh-entrypoint: initialized ${PROFILE} profile (offline bundles: ${DSH_OFFLINE_BUNDLES:-install})"

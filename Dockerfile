@@ -41,13 +41,20 @@ FROM debian:bookworm-slim
 USER root
 ARG TARGETARCH
 
-# Base packages: git/python from the distro, plus common CLI helpers.
+# Base packages: the CLI surface an agent needs to work in the container, not
+# just to run dsh. debian:bookworm-slim ships almost no userland, so this is
+# the baseline: process/file/network inspection (ps, lsof, ss, ping, dig),
+# editors and pagers for file work, and archive helpers.
 # supervisor runs on this distro python3 (not a dsh dependency) and supervises
 # the dsh web program as the container's PID 1 — see docker/supervisord.conf.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates curl xz-utils git \
+      ca-certificates curl wget xz-utils git \
       python3 python3-pip python3-venv supervisor \
-      build-essential openssh-client ripgrep jq unzip \
+      build-essential openssh-client ripgrep jq unzip zip \
+      procps less vim nano tree file \
+      iproute2 iputils-ping dnsutils net-tools telnet \
+      lsof strace rsync bc gettext-base \
+      htop tmux sqlite3 \
     && rm -rf /var/lib/apt/lists/*
 
 # Node.js LTS (24.x) from NodeSource; corepack provides pnpm for the dsh

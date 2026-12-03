@@ -93,6 +93,21 @@ EOF
   echo "dsh-entrypoint: initialized ${PROFILE} profile (offline bundles: ${DSH_OFFLINE_BUNDLES:-install})"
 fi
 
+# Profiles created by an earlier image predate the container pnpm defaults.
+# Append only the missing keys: a profile that already sets them, or that the
+# operator edited, keeps its own values.
+WORKSPACE="${PROFILE_DIR}/pnpm-workspace.yaml"
+if [ -f "${WORKSPACE}" ]; then
+  if ! grep -q '^trustLockfile:' "${WORKSPACE}"; then
+    printf 'trustLockfile: true\n' >> "${WORKSPACE}"
+    echo "dsh-entrypoint: added trustLockfile to ${WORKSPACE}"
+  fi
+  if ! grep -q '^storeDir:' "${WORKSPACE}"; then
+    printf 'storeDir: %s/.pnpm-store\n' "${DSH_HOME}" >> "${WORKSPACE}"
+    echo "dsh-entrypoint: added storeDir to ${WORKSPACE}"
+  fi
+fi
+
 # ── run under supervisord (PID 1) ───────────────────────────────────────────
 # dsh's default cwd is the app user's home so file tools, the shell, and any
 # language toolchain share one workspace; the tsx loader and CLI paths are

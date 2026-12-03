@@ -19,6 +19,13 @@
 # (DSH_OFFLINE_BUNDLES=skip keeps the plain web template). The profile is
 # written once; later boots keep user edits.
 #
+# Persistent terminals (@deepseek-ai/dsh-experimental-terminal-bundle) give
+# every Agent six terminal_* tools over PTY sessions the person can watch and
+# take over in the sidebar: one-shot bash breaks sudo, interactive CLIs, and
+# TTY detection, which operations workloads hit constantly. The bundle is
+# workspace-resolved (no network at boot) and stays switchable off through
+# Plugins → More.
+#
 # The cloud-only base rows (DeepSeek account, web search, plugin registry,
 # etc.) stay disabled by the web-app's cordis.patch.yml — see
 # packages/bundle/web-app/cordis.patch.yml.
@@ -49,7 +56,8 @@ if [ ! -f "${PROFILE_DIR}/package.json" ]; then
     BUNDLES='[
       "@deepseek-ai/dsh-base",
       "@deepseek-ai/dsh-web-app",
-      "@deepseek-ai/dsh-experimental-auto-review"
+      "@deepseek-ai/dsh-experimental-auto-review",
+      "@deepseek-ai/dsh-experimental-terminal-bundle"
     ]'
   else
     BUNDLES='[

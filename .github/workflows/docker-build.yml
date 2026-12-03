@@ -89,8 +89,12 @@ jobs:
             docker exec dsh-smoke id || true
             docker exec dsh-smoke ls -la /dsh-home || true
             docker exec dsh-smoke ls -la /dsh-home/profiles/web || true
-            docker exec dsh-smoke cat /dsh-home/profiles/web/cordis.patch.yml 2>/dev/null || true
+            docker exec dsh-smoke cat /dsh-home/profiles/web/package.json || true
+            docker exec dsh-smoke cat /dsh-home/profiles/web/pnpm-workspace.yaml || true
             docker exec dsh-smoke supervisorctl status || true
+            # What the composed tree actually contains, and why rows were skipped.
+            docker exec dsh-smoke sh -c 'cd /home/app && HOME=/home/app DSH_HOME=/dsh-home node --import /app/node_modules/tsx/dist/esm/index.mjs /app/apps/cli/src/bin.ts --profile web --dump-config' 2>&1 | head -80 || true
+            docker exec dsh-smoke sh -c 'cd /home/app && HOME=/home/app DSH_HOME=/dsh-home node --import /app/node_modules/tsx/dist/esm/index.mjs /app/apps/cli/src/bin.ts --profile web --dump-config' 2>&1 | grep -c "remote-connection" || true
             echo '::endgroup::'
             echo '::error::dsh web did not become ready within 120s (last status: '"$code"'); see container logs above'
             exit 1

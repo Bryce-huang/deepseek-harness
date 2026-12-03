@@ -102,9 +102,10 @@ COPY --from=builder /app /app
 # bundles) and exec's supervisord, which supervises dsh web. See
 # scripts/entrypoint-web.sh and docker/supervisord.conf.
 COPY scripts/entrypoint-web.sh /usr/local/bin/dsh-entrypoint
+COPY scripts/cli-shim.sh /usr/local/bin/dsh
 COPY docker/supervisord.conf /opt/dsh/supervisord.conf
 COPY docker/supervisord-client.conf /etc/supervisord.conf
-RUN chmod +x /usr/local/bin/dsh-entrypoint
+RUN chmod +x /usr/local/bin/dsh-entrypoint /usr/local/bin/dsh
 
 ENV DSH_ALLOW_ALL_INTERFACES=1 \
     DSH_TELEMETRY_DISABLED=1 \
@@ -129,7 +130,7 @@ RUN mkdir -p /dsh-home && chown 6001:6000 /dsh-home
 ENV DSH_SUPERVISOR_DIR=/dsh-home/.dsh-supervisor \
     DSH_SUPERVISOR_CONF=/opt/dsh/supervisord.conf \
     DSH_SUPERVISOR_BIN=/usr/local/bin/supervisord \
-    DSH_WEB_COMMAND="cd /home/app && HOME=/home/app TSX_TSCONFIG_PATH=/app/tsconfig.json node --import /app/node_modules/tsx/dist/esm/index.mjs /app/apps/cli/src/bin.ts web --host 0.0.0.0 --port 8080 --no-open" \
+    DSH_WEB_COMMAND="/bin/sh -c \"cd /home/app && HOME=/home/app TSX_TSCONFIG_PATH=/app/tsconfig.json node --import /app/node_modules/tsx/dist/esm/index.mjs /app/apps/cli/src/bin.ts web --host 0.0.0.0 --port 8080 --no-open\"" \
     DSH_ONESHOT_COMMAND=/bin/true \
     DSH_ONESHOT_AUTOSTART=false
 

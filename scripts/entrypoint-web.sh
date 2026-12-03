@@ -92,9 +92,11 @@ DSH_SUPERVISOR_DIR="${DSH_SUPERVISOR_DIR:-/dsh-home/.dsh-supervisor}"
 DSH_SUPERVISOR_CONF="${DSH_SUPERVISOR_CONF:-/opt/dsh/supervisord.conf}"
 DSH_SUPERVISOR_BIN="${DSH_SUPERVISOR_BIN:-/usr/local/bin/supervisord}"
 
-# The dsh launch command as supervisord will run it. `cd` and the exports are
-# folded into the command because supervisord does not run a login shell.
-_dsh_cmd='cd /home/app && HOME=/home/app TSX_TSCONFIG_PATH=/app/tsconfig.json node --import /app/node_modules/tsx/dist/esm/index.mjs /app/apps/cli/src/bin.ts'
+# supervisord executes `command` with execv after shlex splitting — no shell.
+# The launch therefore runs through /bin/sh -c; the path and arguments carry
+# no shell metacharacters, so double-quoting the whole command is enough.
+# `cd` and the env vars are folded in because the program has no login shell.
+_dsh_cmd='/bin/sh -c "cd /home/app && HOME=/home/app TSX_TSCONFIG_PATH=/app/tsconfig.json node --import /app/node_modules/tsx/dist/esm/index.mjs /app/apps/cli/src/bin.ts'
 
 # supervisord eagerly expands every %(ENV_*)s even for an autostart=false
 # program, so both commands must be set on every boot.
@@ -104,17 +106,18 @@ if [ "$#" -gt 0 ]; then
   # Explicit command: run it as a one-shot program; the container exits when
   # it finishes. The exit code is supervisord's (always 0 on clean stop), not
   # dsh's — the operator reads $DSH_SUPERVISOR_DIR/last_rc or the logs.
+  # Arguments are single-quoted (POSIX escaping) so shlex hands them to the
+  # inner shell verbatim; the closing " ends the /bin/sh -c string.
   _oneshot=''
   for _arg in "$@"; do
-    # POSIX single-quote escaping: supervisord splits command with shlex.
     _oneshot="${_oneshot} '$(printf '%s' "$_arg" | sed "s/'/'\\\\''/g")'"
   done
-  export DSH_WEB_COMMAND="${_dsh_cmd} web --host 0.0.0.0 --port 8080 --no-open"
-  export DSH_ONESHOT_COMMAND="${_dsh_cmd}${_oneshot}"
+  export DSH_WEB_COMMAND="${_dsh_cmd} web --host 0.0.0.0 --port 8080 --no-open\""
+  export DSH_ONESHOT_COMMAND="${_dsh_cmd}${_oneshot}\""
   export DSH_ONESHOT_AUTOSTART=true
   echo "dsh-entrypoint: running one-shot under supervisord: $*"
 else
-  export DSH_WEB_COMMAND="${_dsh_cmd} web --host 0.0.0.0 --port 8080 --no-open"
+  export DSH_WEB_COMMAND="${_dsh_cmd} web --host 0.0.0.0 --port 8080 --no-open\""
   export DSH_ONESHOT_COMMAND="/bin/true"
   export DSH_ONESHOT_AUTOSTART=false
   echo "dsh-entrypoint: starting supervised dsh web"

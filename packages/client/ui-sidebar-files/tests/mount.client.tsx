@@ -100,8 +100,28 @@ export interface Mounted {
   readonly remount: () => RenderResult
 }
 
+/** Everything the harness hands back, with the spy signatures named for a portable declared type. */
+interface Harness {
+  readonly instance: FilesStoreInstance
+  readonly script: ScriptedList
+  readonly search: ScriptedSearch['search']
+  readonly searches: ScriptedSearch
+  readonly book: WorkspaceSearchPreferenceBook
+  readonly face: FilesInjected
+  readonly controller: AbortController
+  readonly viewers: { readonly set: (open: boolean) => void }
+  readonly tabActions: MockedTabActions
+  readonly onOpen: Mock<(address: string) => void>
+  readonly beside: (tabId: TabId) => boolean
+  /** The Factory props, carrying the `openMenu` spy the body specs read back. */
+  readonly shared: Omit<NavigatorProps, keyof typeof unusedFactoryProps | 'page'> & { readonly openMenu: MockContract }
+}
+
+/** The open-menu spy's call signature, as the body specs assert against it. */
+type MockContract = Mock<(...args: never[]) => unknown>
+
 /** One store instance, one face, one owner share. */
-function harness(placement: Placement, controller: AbortController, book: WorkspaceSearchPreferenceBook) {
+function harness(placement: Placement, controller: AbortController, book: WorkspaceSearchPreferenceBook): Harness {
   const instance = createFilesStore().create()
   const script = scriptedList()
   const searches = scriptedSearch()

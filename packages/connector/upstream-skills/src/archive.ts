@@ -4,7 +4,6 @@ import { createHash } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
-import { pipeline } from 'node:stream/promises'
 import type { ReadableStream } from 'node:stream/web'
 import type { UpstreamSkillSelection, UpstreamSkillSet } from './types.ts'
 
@@ -38,48 +37,44 @@ export async function readArchive(archive: Readable, selection: UpstreamSkillSel
     archive.destroy(failure)
   }
   // Loaded at the first download: the experimental Web preview's browser worker cannot evaluate node-tar, and the Service loads there.
-  const { t: list } = await import('tar')
-  const parser = list({
-    strict: true,
-    onReadEntry: (entry) => {
-      if (failure !== undefined) return
+  const { entries } = await import('tar')
+  try {
+    // `entries` sees through the archive's gzip wrapper, and the Readable is one of its accepted inputs.
+    for await (const entry of entries(archive, { strict: true })) {
+      if (failure !== undefined) break
       const segments = entry.path.replace(/\/$/u, '').split('/')
       if (segments.some(segment => segment === '' || segment === '.' || segment === '..' || segment.includes('\\'))) {
         fail(new Error(`the archive holds the unsafe path ${entry.path}`))
-        return
+        break
       }
       const [top, ...rest] = segments
       root ??= top
       if (top !== root) {
         fail(new Error(`the archive holds ${entry.path} outside its top-level directory ${String(root)}`))
-        return
+        break
       }
       const path = rest.join('/')
-      if (rest.length === 0 || !isKept(selection, path) || entry.type === 'Directory') return
+      if (rest.length === 0 || !isKept(selection, path) || entry.type === 'Directory') continue
       if (!FILE_TYPES.has(entry.type)) {
         fail(new Error(`the archive holds ${path} as a ${entry.type}, not a regular file`))
-        return
+        break
       }
       if (seen.has(path)) {
         fail(new Error(`the archive holds ${path} twice`))
-        return
+        break
       }
       seen.add(path)
       bytes += entry.size
       if (bytes > maxBytes) {
         fail(new Error(`the kept files of the archive exceed ${String(maxBytes)} bytes`))
-        return
+        break
       }
-      const chunks: Buffer[] = []
-      entry.on('data', (chunk: Buffer) => { chunks.push(chunk) })
-      entry.on('end', () => { files.set(path, Buffer.concat(chunks)) })
-    },
-  })
-  try {
-    await pipeline(archive, parser)
+      files.set(path, Buffer.from(await entry.bytes()))
+    }
   } catch (error) {
     throw failure ?? error
   }
+  if (failure !== undefined) throw failure
   if (!files.has(selection.license)) throw new Error(`the archive holds no ${selection.license}`)
   return files
 }

@@ -21,6 +21,43 @@ overrides:
   'undici@^6': '6.29.1'
   'undici@^7': '7.30.2'
   'undici@^8': '8.12.4'
+  # tar 7.x has no patched release left (2025-11 batch: 23 GHSAs all fixed at >=8.0.0, GHSA-7c32 at >=8.0.2):
+  # pin the workspace to 8.1.5. node-gyp 12 is exempt: its streaming unpack
+  # pipeline(res.body, ShaSum, tar.extract(...)) needs the tar 7 writable-stream API, and that
+  # chain only runs in the electron-builder desktop packaging ABI rebuild with a cold header
+  # cache (node-gyp#3395 tracks the tar 8 migration).
+  'tar': '8.1.5'
+  'node-gyp>tar': '7.5.22'
+  # cross-spawn 7.0.6 is pinned by @botiverse/oar's tree; update cannot reach the 7.1.x critical
+  # Windows command-injection fix line (GHSA-ghv9/w3gc/m6qr).
+  'cross-spawn': '7.1.1'
+  # The only esbuild 0.21.5 instance sits on the website>vite@5.4.21>vitepress chain, whose pinned
+  # range cannot reach the patched 0.25.x (GHSA-67mh); 0.25.12 is already in the store.
+  'esbuild@^0.21': '0.25.12'
+  # @lexical/headless pins happy-dom ^20.9.0, which cannot reach the patched 21.0.4 (2 high:
+  # GHSA-834v/GHSA-c8p4); the only consumer is lexical's server-side HTML parsing.
+  'happy-dom@^20.9.0': '21.0.4'
+  # @modelcontextprotocol/node pins @hono/node-server ^1.19.9; 2.1.11 satisfies the audit fixed
+  # range (>=2.1.3) and keeps the getRequestListener surface unchanged.
+  '@hono/node-server': '2.1.11'
+  # mermaid's katex ^0.16 cannot reach the patched 0.18.x (GHSA-238p); pin 0.18.7 to dedupe with
+  # the direct dependency and stay below the 0.18.11 breaking change.
+  'katex@^0.16': '0.18.7'
+  # exceljs@4.4.0 pins unzipper 0.10.x, which hits GHSA-2756; dedupe with the 0.12.5 already in
+  # the tree from the electron-builder chain.
+  'unzipper@^0.10.11': '0.12.5'
+  # libreoffice-kit pins fflate 0.8.2 exactly, which hits GHSA-px8p; 0.8.3 is the pure patch fix.
+  'fflate@0.8.2': '0.8.3'
+  # pnpm update <name> does not lift packages that only exist as transitive deps, so the same-major
+  # security refreshes below are pinned by override: every parent's declared range admits these
+  # versions, so the pin only selects the newest in-range release.
+  'body-parser@^2': '2.4.0'
+  'qs@^6': '6.17.1'
+  'follow-redirects@^1': '1.16.3'
+  'hono@^4': '4.13.23'
+  'ws@^8': '8.23.0'
+  # express-rate-limit pins ip-address 10.x, which hits GHSA-rxp7; 10.7.7 is the same-major patch fix.
+  'ip-address@^10': '10.7.7'
   '@deepseek-ai/cosmokit': 'link:vendor/cosmokit'
   '@deepseek-ai/schemastery': 'link:vendor/schemastery'
 
@@ -103,9 +140,7 @@ minimumReleaseAgeExclude:
   - '@anthropic-ai/claude-agent-sdk-win32-arm64@0.3.263'
   - '@anthropic-ai/claude-agent-sdk-win32-x64@0.3.263'
   - '@anthropic-ai/claude-agent-sdk@0.3.263'
-  # All platform aliases resolve to the @openai/codex package name, so their
-  # reviewed exact versions must share one version-union policy entry.
-  - '@openai/codex@0.153.4||0.153.4-darwin-arm64||0.153.4-darwin-x64||0.153.4-linux-arm64||0.153.4-linux-x64||0.153.4-win32-arm64||0.153.4-win32-x64'
+  - '@openai/codex@0.153.4-darwin-arm64 || 0.153.4-darwin-x64 || 0.153.4-linux-arm64 || 0.153.4-linux-x64 || 0.153.4-win32-arm64 || 0.153.4-win32-x64 || 0.153.4'
   # The native computer-use provider pins this reviewed upstream runtime closure.
   - '@trycua/cua-driver-darwin-arm64@0.28.0'
   - '@trycua/cua-driver-darwin-x64@0.28.0'
@@ -121,6 +156,7 @@ minimumReleaseAgeExclude:
   - electron@44.11.5
   # Stagehand 4.4.0 carries the reviewed zod 4.6.6 pin; install it without the release-age wait.
   - '@browserbasehq/stagehand@4.4.0'
+  - tar@8.1.5
 patchedDependencies:
   '@botiverse/oar@0.67.0': patches/@botiverse__oar@0.67.0.patch
   '@earendil-works/pi-ai@1.3.0': patches/@earendil-works__pi-ai@1.3.0.patch
